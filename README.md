@@ -26,8 +26,10 @@ make debug TEAM=alice               # AddressSanitizer/UBSan build: finds bad ar
 ./tournament.sh 20                  # round-robin of every team in teams/
 ```
 
-`./match.sh` and `./tournament.sh` print an Elo table with error bars. With 100 games the
-error is about ±60 Elo, so don't trust small differences. Games are saved as `.pgn` files.
+`./match.sh` and `./tournament.sh` show a live standings chart that updates after every game (good on a
+projector), then fastchess's Elo table with error bars. With 100 games the error is about ±60 Elo, so don't
+trust small differences. Games are saved as `.pgn` files and the full output as `.log` files. Use `LIVE=0` for
+plain output.
 
 ### Writing an eval
 
