@@ -442,6 +442,100 @@ static void go(Board& b, std::istringstream& in) {
     think(b, std::clamp(depth, 1, 100), soft, hard);
 }
 
+// ---------- Sandbox ----------
+// Rule: one single-threaded process, no files, no network. A seccomp filter
+// enforces it: a forbidden system call stops the engine with a message (and the
+// game is lost). It is installed from .preinit_array, which runs before any
+// constructor, so no code in eval.c runs without it. Not used in `make debug`,
+// because the sanitizers need threads and files.
+#if defined(__linux__) && !defined(NO_SANDBOX) && \
+    (defined(__x86_64__) || defined(__aarch64__))
+#include <linux/audit.h>
+#include <linux/filter.h>
+#include <linux/seccomp.h>
+#include <signal.h>
+#include <stddef.h>
+#include <sys/prctl.h>
+#include <sys/syscall.h>
+#include <unistd.h>
+
+static const int FORBIDDEN[] = {
+    // threads and processes
+    SYS_clone,
+#ifdef SYS_clone3
+    SYS_clone3,
+#endif
+#ifdef SYS_fork
+    SYS_fork, SYS_vfork,
+#endif
+    SYS_execve, SYS_execveat, SYS_kill, SYS_ptrace,
+    SYS_process_vm_readv, SYS_process_vm_writev,
+    // files
+#ifdef SYS_open
+    SYS_open, SYS_creat,
+#endif
+    SYS_openat,
+#ifdef SYS_openat2
+    SYS_openat2,
+#endif
+    // network and async I/O
+    SYS_socket, SYS_socketpair, SYS_connect, SYS_bind, SYS_listen,
+    SYS_accept, SYS_accept4, SYS_io_uring_setup,
+};
+
+static void onForbidden(int, siginfo_t* info, void*) {
+    // Only async-signal-safe calls here: write and _exit.
+    char msg[] = "SANDBOX: forbidden system call #     (threads, processes, files "
+                 "and network are not allowed)\n";
+    int nr = info->si_syscall;
+    for (int i = 0; i < 4; i++, nr /= 10) msg[35 - i] = static_cast<char>('0' + nr % 10);
+    if (write(2, msg, sizeof msg - 1) < 0) {}
+    _exit(1);
+}
+
+static void installSandbox() {
+#if defined(__x86_64__)
+    const unsigned arch = AUDIT_ARCH_X86_64;
+#else
+    const unsigned arch = AUDIT_ARCH_AARCH64;
+#endif
+    struct sigaction sa;
+    std::memset(&sa, 0, sizeof sa);
+    sa.sa_sigaction = onForbidden;
+    sa.sa_flags = SA_SIGINFO;
+    sigaction(SIGSYS, &sa, nullptr);
+
+    std::vector<sock_filter> f = {
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, arch)),
+        BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, arch, 1, 0),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS),
+        BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+#if defined(__x86_64__)
+        // x32 system calls are another way in: refuse all of them.
+        BPF_JUMP(BPF_JMP | BPF_JGE | BPF_K, 0x40000000, 0, 1),
+        BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP),
+#endif
+    };
+    for (int nr : FORBIDDEN) {
+        f.push_back(BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, static_cast<unsigned>(nr), 0, 1));
+        f.push_back(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_TRAP));
+    }
+    f.push_back(BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW));
+
+    sock_fprog prog = {static_cast<unsigned short>(f.size()), f.data()};
+    if (prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0 ||
+        prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &prog) != 0) {
+        const char m[] = "SANDBOX: could not install the seccomp filter\n";
+        if (write(2, m, sizeof m - 1) < 0) {}
+        _exit(1);
+    }
+}
+
+static void preinitSandbox(int, char**, char**) { installSandbox(); }
+__attribute__((section(".preinit_array"), used))
+static void (*const sandboxEntry)(int, char**, char**) = preinitSandbox;
+#endif
+
 int main(int argc, char** argv) {
     Board b(START);
     if (argc > 1) {

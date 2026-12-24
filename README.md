@@ -200,6 +200,10 @@ Your checksum must match the reference exactly: `f45cc9e758c547fa`. The lowest n
 - Extra threads or processes. The engine must run as **one single-threaded process**: no `fork`, `pthread`,
   OpenMP or `system()`. The harness runs several games at once, one core per game, so extra threads would
   steal time from other games and make results unfair.
+  **This is enforced by a seccomp sandbox:** the engine blocks threads, new processes, `exec`, opening files
+  and network access. A forbidden call stops the engine with `SANDBOX: forbidden system call #N` or
+  `Bad system call`, and in a match that loses the game. `make debug` runs without the sandbox, because
+  the sanitizers need threads and files, so always test with the normal build too.
 - Asking a chess engine to score positions. Engines may be opponents, not advisers.
 
 **Allowed**
@@ -258,7 +262,8 @@ The operator runs the event machine. Ideally that's someone who isn't competing.
 3. Check memory: `printf 'position startpos\ngo movetime 1000\n' | /usr/bin/time -f "%M KB" ./bin/teams/<team>`.
    Baseline is ~21 MB, so anything above ~37 MB breaks the 16 MB cache rule.
 4. Skim each `eval.c` for banned things: calls into the search or movegen, `#include` of other files,
-   threads or extra processes (`fork`, `pthread`, `system`), file or network access.
+   threads or extra processes (`fork`, `pthread`, `system`), file or network access. The sandbox blocks these
+   anyway, but a team that relies on them would only find out when its games crash.
 5. Commit the submissions (`git add teams && git commit -m "Final submissions"`) so the results can be reproduced.
 
 **Final**

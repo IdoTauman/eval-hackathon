@@ -23,7 +23,7 @@ debug:
 > @test -n "$(TEAM)" || (echo "usage: make debug TEAM=<name>"; exit 1)
 > @mkdir -p build bin
 > $(CC) -std=gnu11 -g -O1 -fsanitize=address,undefined -Wall -Wextra -Werror=discarded-qualifiers -I. -c $(DIR)/$(TEAM)/eval.c -o build/debug_eval.o
-> $(CXX) -std=c++17 -g -O1 -fsanitize=address,undefined -I. engine.cpp build/debug_eval.o -lm -o bin/debug
+> $(CXX) -std=c++17 -g -O1 -fsanitize=address,undefined -DNO_SANDBOX -I. engine.cpp build/debug_eval.o -lm -o bin/debug
 > ./bin/debug check
 
 clean:
