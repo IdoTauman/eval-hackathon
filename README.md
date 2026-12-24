@@ -197,6 +197,9 @@ Your checksum must match the reference exactly: `f45cc9e758c547fa`. The lowest n
 - Chess *programming* sources: chess programming wiki, tutorials, other engines' code, ready-made piece values or tables.
 - Neural networks and automated weight tuning. Choose and adjust numbers by hand.
 - Searching moves inside the eval.
+- Extra threads or processes. The engine must run as **one single-threaded process**: no `fork`, `pthread`,
+  OpenMP or `system()`. The harness runs several games at once, one core per game, so extra threads would
+  steal time from other games and make results unfair.
 - Asking a chess engine to score positions. Engines may be opponents, not advisers.
 
 **Allowed**
@@ -255,7 +258,7 @@ The operator runs the event machine. Ideally that's someone who isn't competing.
 3. Check memory: `printf 'position startpos\ngo movetime 1000\n' | /usr/bin/time -f "%M KB" ./bin/teams/<team>`.
    Baseline is ~21 MB, so anything above ~37 MB breaks the 16 MB cache rule.
 4. Skim each `eval.c` for banned things: calls into the search or movegen, `#include` of other files,
-   threads, file or network access.
+   threads or extra processes (`fork`, `pthread`, `system`), file or network access.
 5. Commit the submissions (`git add teams && git commit -m "Final submissions"`) so the results can be reproduced.
 
 **Final**
