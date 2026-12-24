@@ -73,6 +73,20 @@ Squares are `0..63`: a1=0, b1=1, ..., h1=7, a2=8, ..., h8=63. Colors are `WHITE`
 | `popcount(bb)` | Number of squares in `bb` |
 | `pop_square(&bb)` | Lowest square in `bb`, and removes it from `bb`. `bb` must not be 0. Loop with `while (bb) { int sq = pop_square(&bb); ... }` |
 
+**Always copy a bitboard before popping it.** `pop_square` empties the bitboard you give it, so never pass a field
+of `pos`. Copy it into a local variable first:
+
+```c
+uint64_t pawns = pos->pieces[us][PAWN];   /* copy */
+while (pawns) {
+    int sq = pop_square(&pawns);          /* empties the copy, not the position */
+    ...
+}
+```
+
+Passing `&pos->pieces[...]` directly is a compile error here (`-Werror=discarded-qualifiers`), because the
+position would be wiped for the rest of your eval.
+
 **Counting** (fast)
 
 | Helper | Returns |
