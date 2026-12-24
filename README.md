@@ -45,6 +45,40 @@ int evaluate(const Position *pos);   // centipawns, POSITIVE = GOOD FOR WHITE
 - The engine handles the side to move and checkmate/stalemate. You only score the position.
 - `check` fails if your eval isn't symmetric: mirroring the board and swapping colors must negate the score.
 
+### Tips
+
+**Score the long term. The search handles the next few moves.** At the end of every line, the engine runs a
+quiescence search: it plays out all captures and recaptures (and escapes from check) before it uses your score.
+Threats that take a quiet move first are found by the main search, up to its depth. So don't add "a knight can be
+won" bonuses. The material count already gets the 300 once the capture is played, and a bonus counts it twice.
+Only add terms that will still matter ~10 moves from now, after the current captures and tactics are over.
+
+**Write one function for one side.** Put everything about a single side in `evaluate_side(pos, side)`,
+written as "us" and "them". Use `flip(sq)` for Black squares, so tables and ranks are always seen from White's
+side. `evaluate()` then holds only the global terms that belong to neither side:
+
+```c
+static int evaluate_side(const Position *pos, int us) {
+    int them = !us, score = 0;
+    uint64_t mine = pos->pieces[us][0];
+    while (mine) {
+        int sq = pop_square(&mine);
+        int rel = us == WHITE ? sq : flip(sq);   /* square as if `us` were White */
+        /* ... terms using rel, rank_of(rel), pos->pieces[them][...] ... */
+    }
+    return score;
+}
+
+int evaluate(const Position *pos) {
+    int score = evaluate_side(pos, WHITE) - evaluate_side(pos, BLACK);
+    /* ... global terms only ... */
+    return score;
+}
+```
+
+You write each term once, and your eval is symmetric by construction, so `check` passes. Mirror with `flip()`
+(`sq ^ 56`), not `sq ^ 63`: `check` mirrors the board top to bottom, not by rotating it.
+
 ### Speed challenge
 
 ```bash
