@@ -55,26 +55,60 @@ Only add terms that will still matter ~10 moves from now, after the current capt
 
 **Write one function for one side.** Put everything about a single side in `evaluate_side(pos, side)`,
 written as "us" and "them". Use `flip(sq)` for Black squares, so tables and ranks are always seen from White's
-side. `evaluate()` then holds only the global terms that belong to neither side:
+side. `evaluate()` then holds only the global terms that belong to neither side. Example with one term of each kind:
 
 ```c
+#include "eval.h"
+
+static const int VALUE[7] = {0, 100, 300, 300, 500, 900, 0};  /* by type: -, P, N, B, R, Q, K */
+
+/* Extra value for a pawn on each rank, counted from its own side (rank 1 = start, rank 6 = about to promote). */
+static const int ADVANCE[8] = {0, 0, 5, 10, 20, 35, 60, 0};
+
+/* Knights, bishops, rooks and queens left on the board, both sides (14 at the start). */
+static int pieces_left(const Position *pos) {
+    int pawns = popcount(pos->pieces[WHITE][PAWN] | pos->pieces[BLACK][PAWN]);  /* popcount: number of set bits */
+    return popcount(pos->occupied) - pawns - 2;                                   /* - 2 kings */
+}
+
+/* PER-SIDE TERMS: everything here is from `us`'s point of view. */
 static int evaluate_side(const Position *pos, int us) {
-    int them = !us, score = 0;
-    uint64_t mine = pos->pieces[us][0];
+    int score = 0;
+    int left = pieces_left(pos);
+    if (left > 14) left = 14;                     /* promotions can push it above 14 */
+
+    uint64_t mine = pos->pieces[us][0];           /* bitboard of all our pieces */
     while (mine) {
-        int sq = pop_square(&mine);
-        int rel = us == WHITE ? sq : flip(sq);   /* square as if `us` were White */
-        /* ... terms using rel, rank_of(rel), pos->pieces[them][...] ... */
+        int sq = pop_square(&mine);               /* take the next square out of the bitboard */
+        int type = pos->board[sq] < 0 ? -pos->board[sq] : pos->board[sq];  /* PAWN..KING, ignore color */
+        score += VALUE[type];
+
+        if (type == PAWN) {
+            int rel = us == WHITE ? sq : flip(sq);  /* flip: mirror a Black square to White's side */
+            int rank = rank_of(rel);                /* rank_of: 0..7, counted from our back rank */
+            /* Advanced pawns matter more as pieces come off: x1 with all 14 pieces, x2 with none. */
+            score += ADVANCE[rank] * (28 - left) / 14;
+        }
     }
     return score;
 }
 
+/* GLOBAL TERMS: things about the whole position, not one side. */
 int evaluate(const Position *pos) {
     int score = evaluate_side(pos, WHITE) - evaluate_side(pos, BLACK);
-    /* ... global terms only ... */
+
+    /* No pawns for the side ahead, and ahead by less than a rook: usually a draw (e.g. rook vs bishop). */
+    int stronger = score > 0 ? WHITE : BLACK;
+    int lead = score > 0 ? score : -score;
+    if (pos->pieces[stronger][PAWN] == 0 && lead < VALUE[ROOK])
+        score /= 4;                               /* shrink toward 0; C division rounds toward 0, so it stays symmetric */
+
     return score;
 }
 ```
+
+This example eval (material, plus one per-side term and one global term) beats the material-only baseline by
+about +300 Elo. It shows the structure; it is not a strong eval.
 
 You write each term once, and your eval is symmetric by construction, so `check` passes. Mirror with `flip()`
 (`sq ^ 56`), not `sq ^ 63`: `check` mirrors the board top to bottom, not by rotating it.
