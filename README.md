@@ -103,15 +103,49 @@ When in doubt, ask an organizer *before* using something.
 | 15 min    | Code freeze, run `check` on every submission             |
 | 30-60 min | `./tournament.sh 100`, watch the best games, 2-min talks |
 
-## For organizers
+## Operator instructions
 
-- **Before the event**, run `./selftest.sh` (check, mate-in-one, timed move, sanitizer build, bench).
-  Then do a full test: `cp -r teams/baseline teams/copy && ./tournament.sh 100`.
-  Expect about 50% for each engine and no time losses. Delete `teams/copy` afterwards.
-- **Final:** run it on one quiet machine. Close other programs and keep concurrency at or below the number of
-  physical cores. The default is half the threads; override it with `CONC=6 ./tournament.sh 100`.
-- Approximate final runtime with 200 games per pair at concurrency 7: 4 teams ≈ 20 min, 6 ≈ 45 min, 8 ≈ 1.5 h.
-- Since organizers compete too, have a non-participant run the final and settle disputes.
+The operator runs the event machine. Ideally that's someone who isn't competing.
+
+**Before the event**
+1. Pick one machine for all official matches: Linux or WSL, as many physical cores as possible, nothing else running.
+2. `./setup.sh && ./selftest.sh`. Every step should pass.
+3. Run a full test: `cp -r teams/baseline teams/copy && ./tournament.sh 100`. Expect ~50% each, and no
+   `time forfeit` or `illegal move` in `games.pgn`. Then `rm -rf teams/copy`.
+4. Freeze the kit: tag it (`git tag event-v1 && git push --tags`) and give everyone access at the same moment.
+
+**During the event**
+- Collect each team's `eval.c` (USB, email or a pull request) into `teams/<team>/eval.c`. Use short
+  lowercase team names without spaces.
+- Every hour, run `./tournament.sh 20` (up to ~9 min for 6 teams) and show the table on a projector.
+- Keep the last working file of every team: `cp teams/<team>/eval.c teams/<team>/eval.c.ok`. If a new
+  file fails to compile or fails `check`, restore the `.ok` copy.
+
+**Code freeze**
+1. Copy all final files in, then `make`. Fix nothing yourself; a failing team plays its `.ok` version.
+2. For every team, run `./bin/teams/<team> check`. A team that fails plays its last version that passed.
+3. Check memory: `printf 'position startpos\ngo movetime 1000\n' | /usr/bin/time -f "%M KB" ./bin/teams/<team>`.
+   Baseline is ~21 MB, so anything above ~37 MB breaks the 16 MB cache rule.
+4. Skim each `eval.c` for banned things: calls into the search or movegen, `#include` of other files,
+   threads, file or network access.
+5. Commit the submissions (`git add teams && git commit -m "Final submissions"`) so the results can be reproduced.
+
+**Final**
+- `CONC=<physical cores - 1> ./tournament.sh 100`. That's 200 games per pair. It takes ~20 min for 4 teams,
+  ~45 min for 6 and ~1.5 h for 8. Don't use the machine while it runs.
+- Rank by Elo in the final table. If two teams' error bars overlap heavily, call it a tie or play
+  `./match.sh a b 200` between them.
+- Open `games.pgn` in any PGN viewer (for example lichess.org/paste) to show the best games.
+
+**Speed challenge**
+- Copy each entry to `optimize/<team>/eval.c`, then `make DIR=optimize`.
+- Run `./bin/optimize/<team> bench` 3 times per entry and take the best ns/eval.
+  The checksum must be `f45cc9e758c547fa`.
+- Read the code. Caching whole-position results is banned, because the benchmark repeats positions.
+
+**Original-idea prize:** after the 2-minute talks, hold an anonymous vote. To check that an idea really
+gains Elo, copy the team's eval without that term to `teams/<team>_no_idea/` and run
+`./match.sh <team> <team>_no_idea 100`, then delete that folder.
 
 ## Repo layout
 
