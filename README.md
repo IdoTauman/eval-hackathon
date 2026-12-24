@@ -40,12 +40,56 @@ int evaluate(const Position *pos);   // centipawns, POSITIVE = GOOD FOR WHITE
 
 - `pos->board[sq]`: `0` empty, `+1..+6` White P N B R Q K, `-1..-6` Black. Squares: a1=0, h1=7, a8=56.
 - `pos->pieces[color][type]` are bitboards (`[color][0]` = all pieces of that color), plus `pos->occupied`, `pos->king[color]` and `pos->side`.
-- Helpers in [eval.h](eval.h): `file_of`, `rank_of`, `flip`, `distance`, `popcount`, `pop_square`,
-  `piece_count`, `pawns_on_file`, `king_square`, `attacks_from`, `mobility`, `attackers`.
-  The attack helpers are correct but slow on purpose. Writing faster ones is allowed.
+- Helpers are in [eval.h](eval.h); see the [helper reference](#helper-reference) below.
 - A pawn should be worth about 100. Keep scores within ±20000.
 - The engine handles the side to move and checkmate/stalemate. You only score the position.
 - `check` fails if your eval isn't symmetric: mirroring the board and swapping colors must negate the score.
+
+### Helper reference
+
+A **bitboard** is a `uint64_t` with one bit per square: bit `sq` is set if the square is in the set.
+Squares are `0..63`: a1=0, b1=1, ..., h1=7, a2=8, ..., h8=63. Colors are `WHITE`/`BLACK`; piece types are
+`PAWN KNIGHT BISHOP ROOK QUEEN KING` (1..6).
+
+**Position fields**
+
+| Field | Meaning |
+|---|---|
+| `board[sq]` | Piece on `sq`: `0` empty, `+type` White, `-type` Black |
+| `pieces[color][type]` | Bitboard of that color's pieces of that type; `pieces[color][0]` = all of that color's pieces |
+| `occupied` | Bitboard of every piece on the board |
+| `king[color]` | King square |
+| `side` | Side to move (`WHITE` or `BLACK`) |
+
+**Squares and bitboards** (fast)
+
+| Helper | Returns |
+|---|---|
+| `file_of(sq)` | File `0..7` (a..h) |
+| `rank_of(sq)` | Rank `0..7` (1..8) |
+| `flip(sq)` | The same square seen from the other side: e1 ↔ e8, c2 ↔ c7. Use it to write tables once, from White's side |
+| `distance(a, b)` | King moves from `a` to `b`: 0..7. `distance(a1, h8) = 7` |
+| `bit(sq)` | A bitboard with only `sq` set |
+| `popcount(bb)` | Number of squares in `bb` |
+| `pop_square(&bb)` | Lowest square in `bb`, and removes it from `bb`. `bb` must not be 0. Loop with `while (bb) { int sq = pop_square(&bb); ... }` |
+
+**Counting** (fast)
+
+| Helper | Returns |
+|---|---|
+| `king_square(pos, color)` | Same as `pos->king[color]` |
+| `piece_count(pos, color, type)` | How many pieces of that type the color has |
+| `pawns_on_file(pos, file, color)` | How many of the color's pawns are on file `0..7` |
+
+**Attacks** (correct but **slow on purpose**; faster versions in your `eval.c` are allowed)
+
+| Helper | Returns |
+|---|---|
+| `attacks_from(pos, sq)` | Bitboard of squares the piece on `sq` attacks. Sliding pieces stop at the first piece in each direction, and that square is included whatever its color. Pawns: only their two diagonal captures, not pushes. Empty square: `0` |
+| `mobility(pos, sq)` | Number of squares in `attacks_from(pos, sq)` not occupied by the piece's own side (empty squares + enemy pieces) |
+| `attackers(pos, sq, color)` | Bitboard of `color`'s pieces that attack `sq`. It calls `attacks_from` for every piece of that color, so it's the slowest helper |
+| `step_attack(sq, df, dr)` | Bitboard with the square `df` files and `dr` ranks away, or `0` if that's off the board |
+| `ray_attack(pos, sq, df, dr)` | Bitboard of squares from `sq` in direction (`df`, `dr`), up to and including the first piece |
 
 ### Tips
 
